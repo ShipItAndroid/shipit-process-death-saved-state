@@ -1,0 +1,233 @@
+{
+  "packageBase": "dev.shipit.processdeathsavedstate",
+  "summary": "An order-draft screen (quantity, checkout step, delivery note) whose state lives in a ViewModel. The broken flavor keeps that state only in ViewModel memory: it survives activity recreation, the path a rotation takes, so a manual rotation check passes, but it resets to defaults after the system kills the backgrounded process. The fixed flavor mirrors every write into SavedStateHandle and gets the whole draft back. Both screens show the process ID and whether the activity received a saved-state Bundle, so the viewer can see a new process was started and the activity was restored.",
+  "breakDescription": "Broken: OrderViewModel holds quantity, step and note only in mutableStateOf fields. After HOME and 'adb shell am kill dev.shipit.processdeathsavedstate.broken', relaunching shows a new process ID and 'Restored from saved state: yes'. The rememberSaveable summary panel is still open, but quantity is back to 1, the step is back to 1 and the note is empty. The system restored the activity and the ViewModel state was lost.",
+  "fixDescription": "Fixed: OrderViewModel takes a SavedStateHandle (supplied by the default viewModel() factory), reads its initial values from the handle and writes every change back with handle[key] = value. After the same HOME + am kill + relaunch, the new process shows the same quantity, step and note.",
+  "reproduces": true,
+  "flows": {
+    "cap-broken-recreate-passes": {
+      "variant": "broken",
+      "description": "The check QA usually runs. Add two items, advance to step 2, open the summary, then tap 'Recreate activity' (a stand-in for rotation). The process ID does not change, 'Restored from saved state' flips to yes, and quantity 3 / step 2 are still there. The bug is invisible here.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Add one"
+        },
+        {
+          "tapText": "Add one"
+        },
+        {
+          "tapText": "Next step"
+        },
+        {
+          "tapText": "Show summary"
+        },
+        {
+          "waitMs": 1000
+        },
+        {
+          "tapText": "Recreate activity"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    },
+    "cap-broken-process-death": {
+      "variant": "broken",
+      "description": "Fill in the draft (quantity 3, step 2, summary open, note 'Leave at side door'), press HOME, kill the background process with adb shell am kill, then reopen the app. The new process ID and 'Restored from saved state: yes' show that the system restored the activity. The summary panel (rememberSaveable) is still open, but quantity is 1, step is 1 and the note is empty.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Add one"
+        },
+        {
+          "tapText": "Add one"
+        },
+        {
+          "tapText": "Next step"
+        },
+        {
+          "tapText": "Show summary"
+        },
+        {
+          "tapId": "note-field"
+        },
+        {
+          "typeText": "Leave at side door"
+        },
+        {
+          "key": "ENTER"
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "key": "HOME"
+        },
+        {
+          "waitMs": 2000
+        },
+        {
+          "shell": "am kill dev.shipit.processdeathsavedstate.broken"
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 4000
+        }
+      ]
+    },
+    "cap-fixed-process-death": {
+      "variant": "fixed",
+      "description": "The same steps on the fixed build. After am kill and relaunch the process ID is new, and quantity 3, step 2, the open summary and the note 'Leave at side door' all come back from SavedStateHandle and rememberSaveable.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Add one"
+        },
+        {
+          "tapText": "Add one"
+        },
+        {
+          "tapText": "Next step"
+        },
+        {
+          "tapText": "Show summary"
+        },
+        {
+          "tapId": "note-field"
+        },
+        {
+          "typeText": "Leave at side door"
+        },
+        {
+          "key": "ENTER"
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "key": "HOME"
+        },
+        {
+          "waitMs": 2000
+        },
+        {
+          "shell": "am kill dev.shipit.processdeathsavedstate.fixed"
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 4000
+        }
+      ]
+    },
+    "cap-fixed-recreate": {
+      "variant": "fixed",
+      "description": "The fix does not change the rotation path: on the fixed build, 'Recreate activity' keeps the same process ID and the same draft values.",
+      "steps": [
+        {
+          "launch": true
+        },
+        {
+          "waitMs": 1500
+        },
+        {
+          "tapText": "Add one"
+        },
+        {
+          "tapText": "Next step"
+        },
+        {
+          "tapText": "Recreate activity"
+        },
+        {
+          "waitMs": 3000
+        }
+      ]
+    }
+  },
+  "snippets": {
+    "code-broken-viewmodel": {
+      "description": "Broken: the draft lives only in ViewModel memory. The ViewModel outlives a configuration change, but it is gone when the process dies.",
+      "file": "app/src/broken/java/dev/shipit/processdeathsavedstate/OrderViewModel.kt",
+      "startLine": 16,
+      "endLine": 27,
+      "highlight": [
+        16,
+        19,
+        22
+      ]
+    },
+    "code-fixed-handle-reads": {
+      "description": "Fixed: take a SavedStateHandle in the constructor (the default viewModel() factory supplies it) and seed each field from it.",
+      "file": "app/src/fixed/java/dev/shipit/processdeathsavedstate/OrderViewModel.kt",
+      "startLine": 15,
+      "endLine": 26,
+      "highlight": [
+        16,
+        19,
+        22,
+        25
+      ]
+    },
+    "code-fixed-handle-writes": {
+      "description": "Fixed: every change is also written to the handle, which is saved with the activity's saved state.",
+      "file": "app/src/fixed/java/dev/shipit/processdeathsavedstate/OrderViewModel.kt",
+      "startLine": 28,
+      "endLine": 36,
+      "highlight": [
+        30,
+        35
+      ]
+    },
+    "code-remember-saveable": {
+      "description": "Shared UI: the summary-panel flag uses rememberSaveable, so it survives in both flavors. It is the control in the broken clip: the panel comes back and the ViewModel data does not.",
+      "file": "app/src/main/java/dev/shipit/processdeathsavedstate/OrderScreen.kt",
+      "startLine": 39,
+      "endLine": 47,
+      "highlight": [
+        43,
+        45
+      ]
+    },
+    "code-restored-flag": {
+      "description": "How the screen proves what happened: a non-null savedInstanceState means the activity was restored, and the process ID shows whether the process is new.",
+      "file": "app/src/main/java/dev/shipit/processdeathsavedstate/MainActivity.kt",
+      "startLine": 13,
+      "endLine": 24,
+      "highlight": [
+        15,
+        16
+      ]
+    }
+  },
+  "notReproducible": [
+    "The demo triggers process death with 'adb shell am kill' after HOME. A real low-memory kill by the system is not forced. developer.android.com/tools/adb describes am kill as killing only processes 'that are safe to kill and that will not impact the user experience', which is why the app is sent to the background first. CHECK: confirm on the capture emulator that the process ID changes after the kill.",
+    "'Recreate activity' calls Activity.recreate() to stand in for a rotation. The Activity reference summary only says it causes the activity 'to be recreated with a new instance'. CHECK: the claim that this takes the same ViewModel-retaining path as a configuration change is not verified against the full reference entry. The cap-broken-recreate-passes capture (same process ID, values kept) is the evidence on screen."
+  ]
+}
