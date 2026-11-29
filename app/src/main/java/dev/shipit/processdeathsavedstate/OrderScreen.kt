@@ -46,7 +46,11 @@ fun OrderScreen(
         mutableStateOf(false)
     }
     val focusManager = LocalFocusManager.current
-    val restoredLabel = if (restoredFromBundle) "yes" else "no"
+    val restoredLabel = if (restoredFromBundle) {
+        "yes"
+    } else {
+        "no"
+    }
     val rootModifier = Modifier
         .fillMaxSize()
         .semantics { testTagsAsResourceId = true }
